@@ -756,44 +756,111 @@ function makeNameTex(text,color){
   x.lineWidth=6; x.strokeStyle='#000'; x.strokeText(text,256,32,500); x.fillStyle=color; x.fillText(text,256,32,500);
   return new THREE.CanvasTexture(c);
 }
+/* ---------- 스킨 ----------
+   skins/ 폴더에 PNG를 넣으면 코드의 기본(직접 그린) 모습 대신 자동으로 쓰인다. 파일이 없으면 기본 모습.
+   ghost_body.png        유령 몸통·팔·옷자락에 입힐 이미지(모든 유령 공통)
+   ghost_face.png        유령 얼굴(정면) 이미지   /  ghost_face_<작곡가id>.png 로 작곡가별 얼굴도 가능(예: ghost_face_bach.png)
+   mystery_body.png      정체불명의 존재 코트·팔 이미지
+   mystery_face.png      정체불명의 존재 얼굴(정면) 이미지
+   권장: 정사각형 PNG(64×64~256×256). 도트 느낌을 살리려고 확대해도 흐리게 뭉개지 않는다. (웹에서만 동작) */
+function skinTex(name,cb){
+  if(location.protocol==='file:')return;
+  new THREE.TextureLoader().load('skins/'+name+'.png',t=>{t.magFilter=THREE.NearestFilter;t.minFilter=THREE.NearestFilter;cb(t);},undefined,()=>{});
+}
+function pixTex(w,h,draw){const c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d');draw(x,w,h);const t=new THREE.CanvasTexture(c);t.magFilter=THREE.NearestFilter;t.minFilter=THREE.NearestFilter;return t;}
+// 유령 얼굴: 퀭한 검은 눈구멍과 쩍 벌어진 입 (눈빛은 별도로 빛남)
+const GHOST_FACE=pixTex(64,64,(x,w,h)=>{
+  x.fillStyle='#c9cbd6';x.fillRect(0,0,w,h);
+  x.fillStyle='#9a9db0';x.fillRect(0,0,w,6);x.fillRect(0,0,5,h);x.fillRect(w-5,0,5,h);
+  x.fillStyle='#05050a';
+  x.beginPath();x.moveTo(8,18);x.lineTo(28,22);x.lineTo(25,38);x.lineTo(14,41);x.lineTo(9,30);x.fill();
+  x.beginPath();x.moveTo(56,18);x.lineTo(36,22);x.lineTo(39,38);x.lineTo(50,41);x.lineTo(55,30);x.fill();
+  x.beginPath();x.moveTo(25,45);x.lineTo(39,45);x.lineTo(41,52);x.lineTo(36,63);x.lineTo(28,63);x.lineTo(23,52);x.fill();
+  x.fillStyle='#d8dae4';for(const tx of [27,31,35])x.fillRect(tx,45,2,4);
+  x.fillStyle='#05050a';x.fillRect(30,40,4,4);
+});
+// 정체불명의 존재 얼굴: 해골 같은 창백한 낯, 시커먼 눈구멍, 귀까지 찢어진 웃음
+const MYS_FACE=pixTex(64,64,(x,w,h)=>{
+  x.fillStyle='#cdbfae';x.fillRect(0,0,w,h);
+  x.fillStyle='#8f8272';x.fillRect(0,0,w,5);x.fillRect(4,28,8,14);x.fillRect(52,28,8,14);
+  x.fillStyle='#030303';
+  x.beginPath();x.moveTo(6,14);x.lineTo(29,20);x.lineTo(26,38);x.lineTo(11,40);x.lineTo(5,28);x.fill();
+  x.beginPath();x.moveTo(58,14);x.lineTo(35,20);x.lineTo(38,38);x.lineTo(53,40);x.lineTo(59,28);x.fill();
+  x.fillRect(30,38,4,6);
+  x.fillRect(5,46,54,12);
+  x.fillStyle='#e8e2d4';for(let tx=8;tx<56;tx+=5)x.fillRect(tx,46,3,5),x.fillRect(tx+2,53,3,5);
+  x.fillStyle='#6a0a0a';x.fillRect(29,43,2,3);x.fillRect(33,57,2,6);
+});
+function syncFace(s){const f=s.faceMat,m=s.mat;f.emissive.copy(m.emissive);f.emissiveIntensity=m.emissiveIntensity;f.opacity=m.opacity;f.color.copy(m.color);}
+const FACE_TEX={}; let FACE_PNG=null;
+function setGhostFace(s,id){
+  const t=FACE_TEX[id]||FACE_PNG||GHOST_FACE;
+  s.faceMat.map=t; s.faceMat.emissiveMap=t; s.faceMat.needsUpdate=true;
+  const png=t!==GHOST_FACE; s.eyes.forEach(e=>e.visible=!png);
+}
 for(let i=0;i<MAXG;i++){
   const grp=new THREE.Group();
-  const mat=LM({color:0xdddddd,emissive:0xffffff,emissiveIntensity:.5,transparent:true,opacity:.82,roughness:1});
+  const mat=LM({color:0xb4b6c4,emissive:0xffffff,emissiveIntensity:.5,transparent:true,opacity:.82,roughness:1});
+  const faceMat=LM({color:0xb4b6c4,emissive:0xffffff,emissiveIntensity:.5,transparent:true,opacity:.82,map:GHOST_FACE,emissiveMap:GHOST_FACE,roughness:1});
   const add=(w,h,d,x,y,z,m)=>{const me=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m||mat);me.position.set(x,y,z);grp.add(me);return me;};
-  add(.44,.7,.26,0,1.0,0); add(.3,.3,.3,0,1.5,0); add(.12,.5,.12,-.3,1.0,0).rotation.z=.25; add(.12,.5,.12,.3,1.0,0).rotation.z=-.25;
-  add(.34,.35,.22,0,.5,0); add(.22,.25,.16,0,.25,0);
-  const eyeM=new THREE.MeshBasicMaterial({color:0x000000});
-  add(.07,.09,.04,-.07,1.52,.15,eyeM); add(.07,.09,.04,.07,1.52,.15,eyeM);
+  add(.44,.75,.26,0,1.0,0);                                   // 몸통
+  const head=new THREE.Mesh(new THREE.BoxGeometry(.34,.38,.32),[mat,mat,mat,mat,faceMat,mat]); head.position.set(0,1.58,.03); head.rotation.z=.12; grp.add(head);
+  const eyeMat=new THREE.MeshBasicMaterial({color:0xeaf2ff,fog:false}); const eyes=[];
+  for(const sx of [-1,1]){const e=new THREE.Mesh(new THREE.BoxGeometry(.05,.05,.03),eyeMat);e.position.set(sx*.085,.02,.17);head.add(e);eyes.push(e);}
+  const arms=[-1,1].map(sx=>{   // 앞으로 뻗은 긴 팔 + 갈고리 손톱
+    const a=new THREE.Group(); a.position.set(sx*.3,1.3,0);
+    const m=new THREE.Mesh(new THREE.BoxGeometry(.1,.9,.1),mat); m.position.y=-.45; a.add(m);
+    for(const k of [-1,0,1]){const c=new THREE.Mesh(new THREE.BoxGeometry(.025,.2,.025),mat);c.position.set(k*.04,-1.0,0);c.rotation.z=-k*.35;a.add(c);}
+    a.rotation.z=sx*.12; grp.add(a); return a;
+  });
+  for(let k=0;k<6;k++){add(.1,.4+.18*(k%3),.24,-.25+k*.1,.34-.06*(k%3),0).rotation.z=(k%2?.08:-.08);}   // 너덜너덜한 옷자락
   const light={intensity:0,color:new THREE.Color()};
-  const spr=new THREE.Sprite(new THREE.SpriteMaterial({transparent:true,depthTest:true})); spr.scale.set(3.0,.375,1); spr.position.y=2.0; grp.add(spr);
-  grp.scale.set(1.5,1.5,1.5); grp.visible=false; scene.add(grp);
-  slots.push({grp,mat,light,spr});
+  const spr=new THREE.Sprite(new THREE.SpriteMaterial({transparent:true,depthTest:true})); spr.scale.set(3.0,.375,1); spr.position.y=2.25; grp.add(spr);
+  grp.scale.set(1.15,1.15,1.15); grp.visible=false; scene.add(grp);
+  slots.push({grp,mat,faceMat,eyeMat,eyes,head,arms,light,spr});
 }
+skinTex('ghost_body',t=>slots.forEach(s=>{s.mat.map=t;s.faceMat.needsUpdate=true;s.mat.needsUpdate=true;}));
+skinTex('ghost_face',t=>{FACE_PNG=t;});
+COMPOSERS.forEach(c=>skinTex('ghost_face_'+c.id,t=>{FACE_TEX[c.id]=t;}));
 
 /* ---------- 정체불명의 존재 (5일차부터): 모차르트를 닮은 모습, 붉게 빛나는 눈. 악보로 막을 수 없다 ---------- */
-const mys={grp:new THREE.Group(),light:{intensity:.8,color:new THREE.Color(0xff2a2a)},eyeMat:null,glow:null};
+const mys={grp:new THREE.Group(),light:{intensity:.8,color:new THREE.Color(0xff2a2a)},eyeMat:null,glow:null,head:null,arms:[],coatMat:null,faceMat:null};
 (function(){
   const g=mys.grp;
+  const coatMat=LM({color:0x2a3a44,emissive:0x000000}); mys.coatMat=coatMat;
   const add=(w,h,d,x,y,z,col,em)=>{const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),LM({color:col,emissive:em||0x000000}));m.position.set(x,y,z);g.add(m);return m;};
-  add(.46,.78,.28,0,1.0,0,0x2a3a44);                                   // 코트
-  add(.18,.62,.16,-.11,.31,0,0x15171b); add(.18,.62,.16,.11,.31,0,0x15171b);   // 다리
-  add(.12,.62,.14,-.32,1.0,0,0x2a3a44).rotation.z=.12; add(.12,.62,.14,.32,1.0,0,0x2a3a44).rotation.z=-.12;   // 팔
-  add(.22,.12,.18,0,1.36,.04,0xdad6cc,0x222222);                       // 크라바트
-  add(.3,.32,.3,0,1.58,0,0xcfc4b4,0x2a2622);                            // 얼굴
-  add(.38,.2,.36,0,1.8,-.01,0xe6e2da,0x3a3a38);                         // 가발 윗부분
-  add(.1,.16,.2,-.2,1.62,0,0xe6e2da,0x3a3a38); add(.1,.16,.2,.2,1.62,0,0xe6e2da,0x3a3a38);   // 옆 말린 머리
-  add(.1,.1,.2,-.2,1.46,0,0xe6e2da,0x3a3a38); add(.1,.1,.2,.2,1.46,0,0xe6e2da,0x3a3a38);
-  add(.34,.3,.12,0,1.62,-.2,0xe6e2da,0x3a3a38);                         // 가발 뒷부분
-  add(.08,.36,.09,0,1.38,-.28,0xe6e2da,0x3a3a38); add(.11,.06,.11,0,1.56,-.27,0x15151a);   // 꽁지머리 + 리본
+  const addC=(w,h,d,x,y,z)=>{const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),coatMat);m.position.set(x,y,z);g.add(m);return m;};
+  addC(.46,.78,.28,0,1.0,0);                                        // 코트
+  addC(.5,.5,.3,0,.45,0).scale.set(1,1,1);                          // 길게 늘어진 코트 자락
+  add(.18,.4,.16,-.11,.12,0,0x15171b); add(.18,.4,.16,.11,.12,0,0x15171b);   // 다리
+  add(.22,.12,.18,0,1.36,.04,0xdad6cc,0x222222);                    // 크라바트
+  add(.04,.5,.03,-.1,.95,.15,0x5a0808,0x2a0000); add(.14,.18,.03,.1,.7,.15,0x5a0808,0x2a0000);   // 핏자국
   for(const y of [1.22,1.04,.86])add(.05,.05,.03,0,y,.15,0xc9a84a,0x5a4814);   // 금단추
+  // 머리: 해골 같은 얼굴
+  const faceMat=LM({color:0xffffff,emissive:0x2a2622,map:MYS_FACE}); mys.faceMat=faceMat;
+  const skinM=LM({color:0xcfc4b4,emissive:0x2a2622});
+  const head=new THREE.Mesh(new THREE.BoxGeometry(.32,.36,.3),[skinM,skinM,skinM,skinM,faceMat,skinM]); head.position.set(0,1.6,0); g.add(head); mys.head=head;
+  const wig=0xe6e2da,wem=0x3a3a38;
+  const addH=(w,h,d,x,y,z)=>{const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),LM({color:wig,emissive:wem}));m.position.set(x,y,z);head.add(m);};
+  addH(.4,.2,.38,0,.2,-.02);                                          // 가발 윗부분
+  addH(.1,.18,.22,-.21,.04,0); addH(.1,.18,.22,.21,.04,0); addH(.1,.1,.22,-.21,-.12,0); addH(.1,.1,.22,.21,-.12,0);
+  addH(.36,.34,.12,0,.02,-.2); addH(.08,.4,.09,0,-.22,-.28);
   mys.eyeMat=new THREE.MeshBasicMaterial({color:0xff1010,fog:false});
-  for(const sx of [-1,1]){const e=new THREE.Mesh(new THREE.BoxGeometry(.08,.05,.04),mys.eyeMat);e.position.set(sx*.075,1.6,.155);g.add(e);}
+  for(const sx of [-1,1]){const e=new THREE.Mesh(new THREE.BoxGeometry(.1,.07,.04),mys.eyeMat);e.position.set(sx*.085,.03,.155);head.add(e);}   // 눈구멍 속에서 빛나는 붉은 눈
+  for(const sx of [-1,1]){   // 앞으로 뻗은 긴 팔과 손톱
+    const a=new THREE.Group(); a.position.set(sx*.33,1.32,0);
+    const m=new THREE.Mesh(new THREE.BoxGeometry(.11,.95,.12),coatMat); m.position.y=-.48; a.add(m);
+    for(const k of [-1,0,1]){const c=new THREE.Mesh(new THREE.BoxGeometry(.025,.24,.025),LM({color:0xdad6cc,emissive:0x333333}));c.position.set(k*.045,-1.07,0);c.rotation.z=-k*.35;a.add(c);}
+    a.rotation.z=sx*.1; g.add(a); mys.arms.push(a);
+  }
   const c=document.createElement('canvas');c.width=c.height=64;const x=c.getContext('2d');
   const gr=x.createRadialGradient(32,32,0,32,32,32);gr.addColorStop(0,'rgba(255,60,40,1)');gr.addColorStop(.4,'rgba(255,20,10,.45)');gr.addColorStop(1,'rgba(255,0,0,0)');x.fillStyle=gr;x.fillRect(0,0,64,64);
   mys.glow=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(c),transparent:true,blending:THREE.AdditiveBlending,depthWrite:false,fog:false}));
-  mys.glow.scale.set(.75,.4,1); mys.glow.position.set(0,1.6,.22); g.add(mys.glow);
-  g.scale.set(1.5,1.5,1.5); g.visible=false; scene.add(g);
+  mys.glow.scale.set(.95,.5,1); mys.glow.position.set(0,1.63,.24); g.add(mys.glow);
+  g.scale.set(1.75,1.75,1.75); g.visible=false; scene.add(g);
 })();
+skinTex('mystery_body',t=>{mys.coatMat.map=t;mys.coatMat.needsUpdate=true;});
+skinTex('mystery_face',t=>{mys.faceMat.map=t;mys.faceMat.needsUpdate=true;});
 function updHP(){
   const el=$('hp'); if(!el)return;
   const on=G.phase==='night'&&ghosts.some(g=>g.mystery);
@@ -903,10 +970,10 @@ function spawnGhosts(){
     const home=bfs(pick.x,pick.z); const R=percentile(home,0.18);
     const zone=openCells.filter(c=>home[c]>=0&&home[c]<=R);
     const s=slots[i];
-    s.mat.emissive.setHex(comp.colN); s.mat.color.setHex(0xdddddd); s.light.color.setHex(comp.colN);
+    s.mat.emissive.setHex(comp.colN); s.mat.color.setHex(0xb4b6c4); s.light.color.setHex(comp.colN); setGhostFace(s,comp.id);
     if(s.spr.material.map)s.spr.material.map.dispose();
     s.spr.material.map=makeNameTex(comp.epi,comp.col); s.spr.material.needsUpdate=true;
-    s.grp.visible=true; s.grp.scale.set(1,1,1);
+    s.grp.visible=true; s.grp.scale.set(1.15,1.15,1.15); s.grp.rotation.set(0,0,0);
     const g={slot:s,comp,x:pick.x+.5,z:pick.z+.5,cell:pick.c,state:'patrol',field:null,goal:-1,nx:null,nz:null,di:0,
       facing:Math.random()*6.28,facingT:0,zone,stun:0,lostT:0,loseT:0,waitT:0,susT:0,lastX:0,lastZ:0,seeing:false,met:false,seed:Math.random()*10};
     g.facingT=g.facing; ghosts.push(g); setState(g,'patrol');
@@ -1026,22 +1093,33 @@ function updateGhostVisual(g,time){
     s.grp.position.set(g.x,.1+p*1.2,g.z); s.grp.scale.set(1+.3*p,1+.8*p,1+.3*p); s.spr.visible=false;
     s.mat.emissive.setHex(0xfff2c8); s.mat.emissiveIntensity=.8+4*Math.sin(Math.min(1,p*1.3)*Math.PI*.5);
     s.mat.opacity=.85*(1-p*p); s.light.color.setHex(0xfff0c0); s.light.intensity=2.4*(1-p*.6);
+    s.eyes.forEach(e=>e.visible=false); s.arms.forEach(a=>a.rotation.x=0); syncFace(s);
     return;
   }
   if(g.mystery){
-    s.grp.position.set(g.x,.05+Math.sin(time*2.2+g.seed)*.05,g.z); s.grp.rotation.y=g.facing;
-    const ch=g.state==='chase', f=.78+.22*Math.sin(time*(ch?20:5));
-    s.eyeMat.color.setRGB(1,.05*f,.05*f); s.glow.material.opacity=ch?1:.55*f+.25; s.light.intensity=ch?1.5:.8;
+    const ch=g.state==='chase', R=()=>(Math.random()-.5);
+    s.grp.position.set(g.x+(ch?R()*.07:0),.05+Math.sin(time*2.2+g.seed)*.05,g.z+(ch?R()*.07:0)); s.grp.rotation.y=g.facing;
+    s.head.rotation.z=ch?.28*Math.sin(time*9)+R()*.25:.14*Math.sin(time*1.3+g.seed)+.12;   // 고개를 기우뚱
+    s.head.rotation.x=ch?.15:0;
+    s.arms.forEach((a,i)=>{a.rotation.x=-(ch?1.65:1.2)+Math.sin(time*(ch?13:2.5)+i*2.1)*(ch?.22:.1);});
+    const f=.78+.22*Math.sin(time*(ch?20:5));
+    s.eyeMat.color.setRGB(1,.05*f,.05*f); s.glow.material.opacity=ch?1:.55*f+.25; s.light.intensity=ch?2.2:.9;
+    s.grp.scale.set(1.75,1.75*(ch?1+.05*Math.sin(time*16):1),1.75);
     return;
   }
-  s.grp.position.set(g.x,.1+Math.sin(time*2+g.seed)*.08,g.z);
+  const chase=g.state==='chase',sus=g.state==='suspect',R=()=>(Math.random()-.5);
+  s.grp.position.set(g.x+(chase?R()*.05:0),.1+Math.sin(time*2+g.seed)*.08,g.z+(chase?R()*.05:0));
   s.grp.rotation.y=g.facing;
+  s.grp.scale.set(1.15,1.15*(chase?1+.06*Math.sin(time*14):1),1.15);
   s.spr.visible=CFG.showNames;
-  const chase=g.state==='chase',sus=g.state==='suspect';
-  const flick=(chase?.3:.1)*Math.random();
+  s.arms.forEach((a,i)=>{a.rotation.x=-(chase?1.6:sus?1.35:1.1)+Math.sin(time*(chase?12:3)+g.seed+i*2)*(chase?.2:.12);});
+  s.head.rotation.z=chase?.25*Math.sin(time*8+g.seed)+R()*.2:.12+.1*Math.sin(time*1.7+g.seed);
+  s.eyeMat.color.setHex(chase?0xff2020:sus?0xffb060:0xeaf2ff);
+  const flick=(chase?.4:.15)*Math.random();
   s.mat.emissiveIntensity=(chase?1.3:sus?.8:.5)-flick;
   s.mat.opacity=g.stun>0?.35+.15*Math.sin(time*10):(chase?.95:.8);
   s.light.intensity=(chase?1.6:sus?1.0:.7)*(g.stun>0?.3:1);
+  syncFace(s);
 }
 
 /* =====================================================================
