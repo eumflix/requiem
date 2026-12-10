@@ -559,10 +559,16 @@ const AUDIO_RANGE={ /* beethoven:[0,20], */ };
 const AUDIO_IDS=['gregorio','guido','josquin','palestrina','monteverdi','vivaldi','handel','bach','haydn','mozart','beethoven','schubert','tchaikovsky','chopin','verdi','liszt','mahler','wagner','brahms'];
 AUDIO_IDS.forEach(id=>{if(!AUDIO_FILES[id])AUDIO_FILES[id]='audio/'+id+'.mp3';});
 const AUDIO_BUF={};
+// ccsurvival(https://eumflix.github.io/ccsurvival/)에 올라온 음원을 그대로 불러온다. (작곡가 → ccsurvival 음원 파일)
+const CCS_BASE='https://eumflix.github.io/ccsurvival/audio/';
+const CCS_FILES={gregorio:'r_gregorian',guido:'r_johannes',josquin:'r_josquin',palestrina:'r_marcelli',monteverdi:'r_orfeo',vivaldi:'s03',handel:'s04',bach:'s08',haydn:'s12',mozart:'s17',beethoven:'s26',schubert:'s29',tchaikovsky:'s34',chopin:'s39',verdi:'s43',liszt:'s46',mahler:'s51',wagner:'s52',brahms:'s55'};
 function loadAudioFiles(){
-  if(location.protocol==='file:')return;
+  const get=(url)=>fetch(url).then(r=>{if(!r.ok)throw 0;return r.arrayBuffer();}).then(b=>AC.decodeAudioData(b));
   for(const id in AUDIO_FILES){
-    fetch(AUDIO_FILES[id]).then(r=>{if(!r.ok)throw 0;return r.arrayBuffer();}).then(b=>AC.decodeAudioData(b)).then(buf=>{AUDIO_BUF[id]=buf;}).catch(()=>{});
+    const remote=CCS_FILES[id]?CCS_BASE+CCS_FILES[id]+'.mp3':null;
+    // 내 audio/ 폴더의 파일이 있으면 우선, 없으면 ccsurvival에서 불러옴
+    const p=location.protocol==='file:'?Promise.reject():get(AUDIO_FILES[id]);
+    p.catch(()=>remote?get(remote):Promise.reject()).then(buf=>{AUDIO_BUF[id]=buf;}).catch(()=>{});
   }
 }
 function initAudio(){
